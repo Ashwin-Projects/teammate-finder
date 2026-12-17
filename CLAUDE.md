@@ -55,8 +55,8 @@ The repository currently contains a working prototype with JWT authentication, p
 
 ## 5. Completed Features
 * **Authentication**: Signup (`POST /api/auth/signup`), Login (`POST /api/auth/login`), Fetch Current User (`GET /api/auth/me`).
-* **Competition Management (Phase 1)**: Status lifecycle helper (`isValidStatusTransition`), List Competitions (`GET /api/competitions` — non-admins only see `APPROVED`/`ACTIVE`; each item carries `isJoined`), Get Competition (`GET /api/competitions/:id`), Create Competition (`POST /api/competitions` [Admin]), Update Competition (`PUT /api/competitions/:id` [Admin]), Update Status (`PATCH /api/competitions/:id/status` [Admin]), Join (`POST /api/competitions/:id/join` — `APPROVED`/`ACTIVE` only, idempotent upsert of `CompetitionMember`), Leave (`DELETE /api/competitions/:id/join` — idempotent; 409 while the user is on a team for that competition).
-* **Competition-aware Team Rules**: `POST /api/team` accepts optional `competitionId`; for competition teams every member (creator included) must be a `CompetitionMember` and the team cannot exceed `competition.maxTeamSize`. Same rules on `POST /api/team/:teamId/members`. Pure rule helpers (`canJoinCompetition`, `resolveListStatusFilter`, `checkTeamCompetitionRules`) live in `backend/services/competition.service.js`; routes call `assertTeamCompetitionRules`.
+* **Competition Management (Phase 1)**: Status lifecycle helper (`isValidStatusTransition`), List Competitions (`GET /api/competitions` — non-admins only see `APPROVED`/`ACTIVE`; each item carries `isJoined`), Get Competition (`GET /api/competitions/:id` — 404 for non-admins unless `APPROVED`/`ACTIVE`; same `isStatusVisible` rule as the list), Create Competition (`POST /api/competitions` [Admin]), Update Competition (`PUT /api/competitions/:id` [Admin]), Update Status (`PATCH /api/competitions/:id/status` [Admin]), Join (`POST /api/competitions/:id/join` — `APPROVED`/`ACTIVE` only, idempotent upsert of `CompetitionMember`), Leave (`DELETE /api/competitions/:id/join` — idempotent; 409 while the user is on a team for that competition).
+* **Competition-aware Team Rules**: `POST /api/team` accepts optional `competitionId`; for competition teams every member (creator included) must be a `CompetitionMember` and the team cannot exceed `competition.maxTeamSize`. Same rules on `POST /api/team/:teamId/members`. Pure rule helpers (`canJoinCompetition`, `isStatusVisible`, `resolveListStatusFilter`, `checkCompetitionVisible`, `checkTeamCompetitionRules`) live in `backend/services/competition.service.js`; routes call `assertTeamCompetitionRules`.
 * **Socket.io Security**: JWT verified in the handshake (`io.use`, `socket.handshake.auth.token`); `join_team`, `send_message` and `team_update` require a `TeamMember` row; sender is always the socket's `userId`; message content 1–2000 chars; `team_update` emits only a server-built `{ teamId }`; removed members / deleted teams are evicted from rooms (each socket joins a personal `user:<id>` room). Pure helpers in `backend/utils/socketAuth.js`.
 * **Tests**: `backend/tests/*.test.js` (`node:test`, no DB needed) cover matching, competition lifecycle/validation, competition join/visibility/team-size rules, and socket auth helpers.
 * **Profile System**: Fetch Profile (`GET /api/profile`), Upsert Profile (`PUT /api/profile`), Fetch Profile by User ID (`GET /api/profile/:userId`), AI Profile Summary Generation (`POST /api/profile/generate-summary`).
@@ -72,7 +72,7 @@ The repository currently contains a working prototype with JWT authentication, p
 * **Authentication Lifecycle**: Basic JWT & password hashing exists, but lacks email verification, password reset tokens, rate limiting, and cookie-based session protection.
 * **AI Hardening**: Basic try/catch fallbacks exist, but caching on profile model is simple string storage; lacks rate-limiting, usage cost logging, and timeout wrappers.
 * **Realtime Hardening**: Handshake auth and room membership authorization are done. Still missing: re-validation of long-lived sockets after JWT expiry, and the Redis adapter.
-* **Competition Core**: Join/leave, visibility and team-size rules exist. Competition-aware onboarding, team role/skill requirements (`TeamRequirement`) and a UI for creating competition-linked teams are not built. `GET /api/competitions/:id` does not yet hide non-joinable competitions from normal users.
+* **Competition Core**: Join/leave, visibility and team-size rules exist. Competition-aware onboarding, team role/skill requirements (`TeamRequirement`) and a UI for creating competition-linked teams are not built.
 
 ## 7. Current Database Schema (Prisma)
 The database schema (`backend/prisma/schema.prisma`) consists of the following models:
@@ -207,7 +207,7 @@ model SavedSuggestion {
 * **`POST /api/auth/login`**: Authenticate credentials & return JWT.
 * **`GET /api/auth/me`**: Get current user identity & profile.
 * **`GET /api/competitions`**: List competitions with optional status/search filters.
-* **`GET /api/competitions/:id`**: Get single competition details.
+* **`GET /api/competitions/:id`**: Get single competition details (non-admins: 404 unless `APPROVED`/`ACTIVE`).
 * **`POST /api/competitions`**: Create competition (Admin only).
 * **`PUT /api/competitions/:id`**: Update competition details & status (Admin only).
 * **`PATCH /api/competitions/:id/status`**: Update competition status (Admin only).
