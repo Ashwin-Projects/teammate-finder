@@ -3,6 +3,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 
+const { CURRENT_USER_SELECT } = require('../utils/querySelects');
+
 const router = express.Router();
 const prisma = new PrismaClient();
 
@@ -129,16 +131,7 @@ router.get('/me', async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      include: {
-        profile: true
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        createdAt: true,
-        profile: true
-      }
+      select: CURRENT_USER_SELECT
     });
 
     if (!user) {
