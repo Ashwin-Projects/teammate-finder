@@ -35,7 +35,7 @@ Recommendation Feedback Loop (Impression -> Open -> Invite -> Accept -> Outcome)
 ## 3. Current Repository Status
 **AN INITIAL FULL-STACK PROTOTYPE BEING CLEANED AND PREPARED FOR THE PRODUCTION-ORIENTED MVP.**
 
-The repository currently contains a working prototype with basic JWT authentication, profile creation, baseline cosine similarity matching, team creation, basic Socket.io chat, and AI summary generation. It has been audited, cleaned of obsolete files, and configured for systematic phase-by-phase implementation.
+The repository currently contains a working prototype with JWT authentication, profile creation, baseline cosine similarity matching, team creation, authenticated and membership-authorized Socket.io chat, AI summary generation, and a competition core: admin-curated competitions, user join/leave, competition-aware team rules (membership + `maxTeamSize`), and a Competitions page. It has been audited, cleaned of obsolete files, and configured for systematic phase-by-phase implementation.
 
 ## 4. Current Tech Stack
 
@@ -55,7 +55,10 @@ The repository currently contains a working prototype with basic JWT authenticat
 
 ## 5. Completed Features
 * **Authentication**: Signup (`POST /api/auth/signup`), Login (`POST /api/auth/login`), Fetch Current User (`GET /api/auth/me`).
-* **Competition Management (Phase 1)**: Status lifecycle helper (`isValidStatusTransition`), List Competitions (`GET /api/competitions`), Get Competition (`GET /api/competitions/:id`), Create Competition (`POST /api/competitions` [Admin]), Update Competition (`PUT /api/competitions/:id` [Admin]), Update Status (`PATCH /api/competitions/:id/status` [Admin]).
+* **Competition Management (Phase 1)**: Status lifecycle helper (`isValidStatusTransition`), List Competitions (`GET /api/competitions` — non-admins only see `APPROVED`/`ACTIVE`; each item carries `isJoined`), Get Competition (`GET /api/competitions/:id`), Create Competition (`POST /api/competitions` [Admin]), Update Competition (`PUT /api/competitions/:id` [Admin]), Update Status (`PATCH /api/competitions/:id/status` [Admin]), Join (`POST /api/competitions/:id/join` — `APPROVED`/`ACTIVE` only, idempotent upsert of `CompetitionMember`), Leave (`DELETE /api/competitions/:id/join` — idempotent; 409 while the user is on a team for that competition).
+* **Competition-aware Team Rules**: `POST /api/team` accepts optional `competitionId`; for competition teams every member (creator included) must be a `CompetitionMember` and the team cannot exceed `competition.maxTeamSize`. Same rules on `POST /api/team/:teamId/members`. Pure rule helpers (`canJoinCompetition`, `resolveListStatusFilter`, `checkTeamCompetitionRules`) live in `backend/services/competition.service.js`; routes call `assertTeamCompetitionRules`.
+* **Socket.io Security**: JWT verified in the handshake (`io.use`, `socket.handshake.auth.token`); `join_team`, `send_message` and `team_update` require a `TeamMember` row; sender is always the socket's `userId`; message content 1–2000 chars; `team_update` emits only a server-built `{ teamId }`; removed members / deleted teams are evicted from rooms (each socket joins a personal `user:<id>` room). Pure helpers in `backend/utils/socketAuth.js`.
+* **Tests**: `backend/tests/*.test.js` (`node:test`, no DB needed) cover matching, competition lifecycle/validation, competition join/visibility/team-size rules, and socket auth helpers.
 * **Profile System**: Fetch Profile (`GET /api/profile`), Upsert Profile (`PUT /api/profile`), Fetch Profile by User ID (`GET /api/profile/:userId`), AI Profile Summary Generation (`POST /api/profile/generate-summary`).
 * **Baseline Matching Engine**: Find top matches using binary vector cosine similarity (`GET /api/match/find`), Calculate pair score (`GET /api/match/user/:userId`).
 * **Team Management**: List User Teams (`GET /api/team`), Get Team Details (`GET /api/team/:teamId`), Create Team (`POST /api/team`), Add Team Member (`POST /api/team/:teamId/members`), Remove Member (`DELETE /api/team/:teamId/members/:userId`), Update Team (`PUT /api/team/:teamId`), Delete Team (`DELETE /api/team/:teamId`).
@@ -68,7 +71,8 @@ The repository currently contains a working prototype with basic JWT authenticat
 * **Matching Explainability**: Current matcher returns percentage scores based on skill/interest/competition overlap but does not yet generate structured human-readable reason strings (e.g. "Fills your ML gap").
 * **Authentication Lifecycle**: Basic JWT & password hashing exists, but lacks email verification, password reset tokens, rate limiting, and cookie-based session protection.
 * **AI Hardening**: Basic try/catch fallbacks exist, but caching on profile model is simple string storage; lacks rate-limiting, usage cost logging, and timeout wrappers.
-* **Realtime Authorization**: Socket server handles room joins and messages, but does not verify socket handshakes or authorize room membership server-side.
+* **Realtime Hardening**: Handshake auth and room membership authorization are done. Still missing: re-validation of long-lived sockets after JWT expiry, and the Redis adapter.
+* **Competition Core**: Join/leave, visibility and team-size rules exist. Competition-aware onboarding, team role/skill requirements (`TeamRequirement`) and a UI for creating competition-linked teams are not built. `GET /api/competitions/:id` does not yet hide non-joinable competitions from normal users.
 
 ## 7. Current Database Schema (Prisma)
 The database schema (`backend/prisma/schema.prisma`) consists of the following models:
@@ -88,6 +92,7 @@ model User {
   email               String              @unique
   name                String
   passwordHash        String
+  role                String              @default("user") // "user" | "admin"
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   profile             Profile?
@@ -206,6 +211,8 @@ model SavedSuggestion {
 * **`POST /api/competitions`**: Create competition (Admin only).
 * **`PUT /api/competitions/:id`**: Update competition details & status (Admin only).
 * **`PATCH /api/competitions/:id/status`**: Update competition status (Admin only).
+* **`POST /api/competitions/:id/join`**: Join an `APPROVED`/`ACTIVE` competition (idempotent).
+* **`DELETE /api/competitions/:id/join`**: Leave a competition (idempotent; 409 if on a team for it).
 * **`GET /api/profile`**: Get current user's profile.
 * **`PUT /api/profile`**: Create/update current user's profile.
 * **`GET /api/profile/:userId`**: Public profile lookup by user ID.
@@ -214,8 +221,8 @@ model SavedSuggestion {
 * **`GET /api/match/user/:userId`**: Get candidate profile and calculated match score with caller.
 * **`GET /api/team`**: Get all teams joined by caller.
 * **`GET /api/team/:teamId`**: Get team details (members & profiles).
-* **`POST /api/team`**: Create new team (caller becomes `admin`).
-* **`POST /api/team/:teamId/members`**: Add user to team (admin only).
+* **`POST /api/team`**: Create new team (caller becomes `admin`; optional `competitionId` enforces competition membership + `maxTeamSize`).
+* **`POST /api/team/:teamId/members`**: Add user to team (admin only; competition rules enforced for competition teams).
 * **`DELETE /api/team/:teamId/members/:userId`**: Remove user from team.
 * **`PUT /api/team/:teamId`**: Update team name/description.
 * **`DELETE /api/team/:teamId`**: Delete team.
@@ -232,6 +239,7 @@ model SavedSuggestion {
   * `Login.tsx` (`/login`): User authentication login form with quick demo user shortcuts.
   * `Signup.tsx` (`/signup`): User registration form.
   * `Dashboard.tsx` (`/dashboard`): Main teammate finder interface with candidate cards, filtering (skills, experience, availability), match score indicator, match profile sidebar, and invite modal.
+  * `Competitions.tsx` (`/competitions`): Competition list (name, dates, max team size, required skills, organizer, status) with join/leave, plus loading/empty/error states. Linked from the sidebar nav.
   * `Profile.tsx` (`/profile`): User profile view, bio card, AI profile summary display & regeneration trigger, technical stack tags, and hackathon history.
   * `Messages.tsx` (`/messages`): Realtime team channels sidebar, message history, live message input with Socket.io sync, submission countdown timer widget, and team task checklist.
   * `Settings.tsx` (`/settings`): Tabbed settings page for updating developer profile information and running the AI Suggestion Hub.
@@ -239,12 +247,11 @@ model SavedSuggestion {
 
 ## 11. Current Realtime Architecture
 * **Server Setup**: `backend/server.js` initializes `socket.io` Server instance attached to HTTP server.
-* **Room Behavior**: Clients join room named after `teamId` via `join_team` event.
-* **Message Handling**: `send_message` receives `{ teamId, senderId, content, senderName }`, persists `Message` in PostgreSQL via Prisma, and broadcasts `receive_message` to room `teamId`.
-* **Known Authorization Gaps**:
-  * Socket handshake does not verify JWT.
-  * `join_team` does not check if user is a member of `teamId` in PostgreSQL.
-  * `send_message` relies on client-provided `senderId` without server validation.
+* **Handshake Auth**: `io.use` verifies the JWT from `socket.handshake.auth.token` (client: `io(url, { auth: { token } })`) and stores `socket.data.userId`; invalid/missing tokens are rejected. Each socket joins a personal `user:<userId>` room.
+* **Room Behavior**: `join_team` joins room `teamId` only if a `TeamMember` row exists for (teamId, userId). Membership removal and team deletion evict sockets from the room (`evictFromTeamRoom`).
+* **Message Handling**: `send_message` accepts `{ teamId, content }`, ignores any client `senderId`/`senderName`, validates content (1–2000 chars), re-checks membership, persists `Message`, and broadcasts `receive_message` (`{ id, teamId, content, senderId, senderName, createdAt }`) to room `teamId`.
+* **Team Updates**: `team_update` is member-only and emits only a server-built `{ teamId }` as `team_updated`.
+* **Remaining Gaps**: sockets are not re-validated after JWT expiry; in-memory adapter only (no Redis).
 
 ## 12. Current AI Architecture
 * **Providers**: OpenAI SDK (`backend/utils/openai.js`) using `process.env.OPENAI_API_KEY` (`gpt-3.5-turbo`) and OpenRouter API client using `process.env.OPENROUTER_API_KEY` (`meta-llama/llama-3.1-8b-instruct:free`).
@@ -271,9 +278,9 @@ model SavedSuggestion {
 
 ## 14. Known Technical Debt
 1. **Matching Engine Limitations**: Current baseline matches user similarity (Cosine similarity), not team role gaps or competition requirements.
-2. **Missing Competition Entity**: Competitions exist only as string arrays on user profiles, not as first-class entities (`Competition`).
+2. **Legacy Competition Strings**: `Competition` is now a first-class entity, but `Profile.competitions` is still a free-text string array used by the baseline matcher.
 3. **Invitation Workflow**: Member addition bypasses formal `pending -> accept/reject` state machine (`TeamInvite`).
-4. **Realtime Security Gaps**: Socket.io connections and room joins lack server-side JWT authentication and team membership authorization checks.
+4. **Team-size Race**: Competition team-size and leave-competition checks are not transactional; concurrent adds could exceed `maxTeamSize`.
 5. **Realtime Scaling**: Socket.io uses in-memory adapter; requires Redis adapter (`@socket.io/redis-adapter`) for multi-instance deployment.
 6. **Authentication Completeness**: Email verification and password reset workflows are not implemented.
 7. **AI Cost & Rate Control**: Lack of rate-limiting middleware, token usage logging, and request timeout bounds on AI endpoints.
@@ -334,6 +341,6 @@ model SavedSuggestion {
 16. **Do not add AI merely for complexity; AI must serve a defined product purpose.**
 
 ## 18. NEXT REQUIRED STEP
-* **Target Phase**: **Phase 1 — Competition Core**
-* **NEXT REQUIRED STEP**: Implement competition discovery UI and competition-aware candidate onboarding selection (`frontend/src/pages/Competitions.tsx` and onboarding profile integration).
-* **Status**: Phase 1 — Competition Core: IN PROGRESS.
+* **NEXT REQUIRED STEP**: **Record demo video** (then add its link to the README "Demo video" placeholder).
+* **Status**: Phase 1 — Competition Core: IN PROGRESS. Done: competition discovery page, join/leave, visibility filter, competition-aware team membership + `maxTeamSize`, plus socket handshake/room authorization (pulled forward from Phase 8). Remaining in Phase 1 after the demo: competition-aware onboarding, team role/skill requirements, UI to create competition-linked teams.
+* **Not verified live**: the join/leave/team-rule endpoints and socket auth were verified by unit tests and builds only, not against a running Postgres + browser session.
