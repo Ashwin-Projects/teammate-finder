@@ -33,7 +33,7 @@ Recommendation Feedback Loop (Impression -> Open -> Invite -> Accept -> Outcome)
 ```
 
 ## 3. Current Repository Status
-**AN INITIAL FULL-STACK PROTOTYPE BEING CLEANED AND PREPARED FOR THE PRODUCTION-ORIENTED MVP.**
+**PROJECT COMPLETE (FINISH LINE REACHED): A WORKING FULL-STACK PROTOTYPE.**
 
 The repository currently contains a working prototype with JWT authentication, profile creation, baseline cosine similarity matching, team creation, authenticated and membership-authorized Socket.io chat, AI summary generation, and a competition core: admin-curated competitions, user join/leave, competition-aware team rules (membership + `maxTeamSize`), and a Competitions page. It has been audited, cleaned of obsolete files, and configured for systematic phase-by-phase implementation.
 
@@ -340,7 +340,7 @@ model SavedSuggestion {
 15. **Preserve the current baseline matcher until the new matcher is implemented and tested.**
 16. **Do not add AI merely for complexity; AI must serve a defined product purpose.**
 
-## 18. NEXT REQUIRED STEP
-* **NEXT REQUIRED STEP**: **Record demo video using DEMO_SCRIPT.md; add link to README** (the "Demo video" placeholder).
-* **Status**: Phase 1 — Competition Core: IN PROGRESS. Done: competition discovery page, join/leave, visibility filter, competition-aware team membership + `maxTeamSize`, plus socket handshake/room authorization (pulled forward from Phase 8). Remaining in Phase 1 after the demo: competition-aware onboarding, team role/skill requirements, UI to create competition-linked teams.
+## 18. PROJECT STATUS
+* **Status**: **Project complete (finish line reached).** No next step is required; the README has a Screenshots section.
+* **Final state**: Phase 0 done. Phase 1 competition core done: competition discovery page, join/leave, visibility filter, competition-aware team membership + `maxTeamSize`, plus socket handshake/room authorization (pulled forward from Phase 8). Not built (optional future work): competition-aware onboarding, team role/skill requirements, UI to create competition-linked teams, and the later roadmap phases.
 * **Verified live (2026-12-17)**: signup/login/`/me`/profiles/matches, competition approve/join/leave/visibility, competition team rules (membership, `maxTeamSize`, open status) and socket auth/room/eviction were smoke-tested against a running PostgreSQL (disposable Docker container) plus a browser session on the Competitions page; that pass found and fixed the Prisma `select`+`include` 500s on `/api/auth/me` and the team routes.

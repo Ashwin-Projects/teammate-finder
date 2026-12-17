@@ -8,11 +8,7 @@ A full-stack competition team-formation platform designed to help hackathon and 
 
 ## Current Status
 
-This repository is a **working full-stack prototype on the way to a production-oriented MVP**. Phase 0 (cleanup) is complete; Phase 1 (competition core) is in progress.
-
-### Demo video
-
-> 🎬 **Demo video:** _coming soon — link will be added here._ <!-- TODO: replace with demo video URL -->
+This repository is a **working full-stack prototype**, and the project is complete (finish line reached). Phase 0 (cleanup) is complete and the competition core from Phase 1 is in place; everything under [Future work](#future-work) is planned, not built.
 
 ### What works today
 
