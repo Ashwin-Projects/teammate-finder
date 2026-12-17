@@ -1,0 +1,70 @@
+const jwt = require('jsonwebtoken');
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+/**
+ * Verify a socket handshake JWT and return the authenticated userId.
+ * Throws if the token is missing, invalid, or lacks a userId claim.
+ */
+function authenticateSocketToken(token, secret) {
+  if (!token || typeof token !== 'string') {
+    throw new Error('Authentication token missing');
+  }
+  if (!secret) {
+    throw new Error('JWT secret not configured');
+  }
+  const decoded = jwt.verify(token, secret);
+  if (!decoded || typeof decoded.userId !== 'string' || !decoded.userId) {
+    throw new Error('Invalid token payload');
+  }
+  return decoded.userId;
+}
+
+/**
+ * Check team membership via an injected lookup `findMembership(teamId, userId)`.
+ * Rejects non-string ids without querying.
+ */
+async function isTeamMember(findMembership, teamId, userId) {
+  if (typeof teamId !== 'string' || !teamId || typeof userId !== 'string' || !userId) {
+    return false;
+  }
+  const membership = await findMembership(teamId, userId);
+  return Boolean(membership);
+}
+
+/**
+ * Validate chat message content: non-empty string, at most MAX_MESSAGE_LENGTH chars after trimming.
+ */
+function validateMessageContent(content) {
+  if (typeof content !== 'string') {
+    return { ok: false, error: 'Message content must be a string' };
+  }
+  const trimmed = content.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Message content cannot be empty' };
+  }
+  if (trimmed.length > MAX_MESSAGE_LENGTH) {
+    return { ok: false, error: `Message content cannot exceed ${MAX_MESSAGE_LENGTH} characters` };
+  }
+  return { ok: true, content: trimmed };
+}
+
+/**
+ * Build the persisted message fields. The sender always comes from the
+ * authenticated socket; any client-supplied senderId/senderName is ignored.
+ */
+function buildMessageData(payload, userId) {
+  return {
+    teamId: payload.teamId,
+    senderId: userId,
+    content: payload.content
+  };
+}
+
+module.exports = {
+  MAX_MESSAGE_LENGTH,
+  authenticateSocketToken,
+  isTeamMember,
+  validateMessageContent,
+  buildMessageData
+};
