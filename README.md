@@ -71,6 +71,21 @@ See:
 
 ---
 
+## Screenshots
+
+Captured from a local run with the seeded demo data (`npm run db:reset`).
+
+| | |
+|---|---|
+| **Teammate matches** (dashboard, ranked by match score) | **Profile with AI summary** |
+| ![Dashboard with ranked teammate matches](docs/screenshots/01-dashboard-matches.png) | ![Profile page with AI profile summary](docs/screenshots/02-profile-ai-summary.png) |
+| **Competitions** (join/leave; only approved competitions are listed) | **Team room** for a competition team |
+| ![Competitions page with joined competition](docs/screenshots/03-competitions.png) | ![Team collaboration room](docs/screenshots/04-team-room.png) |
+| **Live chat** between two users (Socket.io) | **AI team suggestions** |
+| ![Live team chat between Alice and Bob](docs/screenshots/05-live-chat.png) | ![AI Suggestion Hub with suggested team roles](docs/screenshots/06-ai-team-suggestions.png) |
+
+---
+
 ## Tech Stack
 
 ### Currently Implemented
