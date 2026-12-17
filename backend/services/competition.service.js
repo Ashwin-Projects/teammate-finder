@@ -66,11 +66,16 @@ function checkCompetitionVisible(competition, isAdmin) {
 }
 
 /**
- * Enforce competition rules for a team: every member must have joined the
- * competition, and the team cannot exceed competition.maxTeamSize.
+ * Enforce competition rules for a team: the competition must be APPROVED or ACTIVE,
+ * every member must have joined it, and the team cannot exceed competition.maxTeamSize.
  */
 function checkTeamCompetitionRules({ competition, existingMemberIds, incomingUserIds, competitionMemberIds }) {
   if (!competition) return { ok: true };
+
+  // Same statuses as joining: no new teams or members once a competition is closed or hidden
+  if (!JOINABLE_STATUSES.includes(competition.status)) {
+    return ruleError(400, `Competition is not open for teams (status ${competition.status})`);
+  }
 
   const joined = new Set(competitionMemberIds);
   if (incomingUserIds.some((id) => !joined.has(id))) {

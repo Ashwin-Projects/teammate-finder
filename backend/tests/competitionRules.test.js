@@ -47,7 +47,7 @@ test('checkTeamCompetitionRules passes when the team has no competition', () => 
 
 test('checkTeamCompetitionRules rejects users who have not joined the competition', () => {
   const result = checkTeamCompetitionRules({
-    competition: { maxTeamSize: 4 },
+    competition: { status: 'APPROVED', maxTeamSize: 4 },
     existingMemberIds: ['u1'],
     incomingUserIds: ['u2'],
     competitionMemberIds: ['u1']
@@ -59,7 +59,7 @@ test('checkTeamCompetitionRules rejects users who have not joined the competitio
 
 test('checkTeamCompetitionRules allows a team exactly at maxTeamSize', () => {
   const result = checkTeamCompetitionRules({
-    competition: { maxTeamSize: 3 },
+    competition: { status: 'APPROVED', maxTeamSize: 3 },
     existingMemberIds: ['u1', 'u2'],
     incomingUserIds: ['u3'],
     competitionMemberIds: ['u1', 'u2', 'u3']
@@ -69,7 +69,7 @@ test('checkTeamCompetitionRules allows a team exactly at maxTeamSize', () => {
 
 test('checkTeamCompetitionRules rejects a team that would exceed maxTeamSize', () => {
   const result = checkTeamCompetitionRules({
-    competition: { maxTeamSize: 2 },
+    competition: { status: 'APPROVED', maxTeamSize: 2 },
     existingMemberIds: ['u1', 'u2'],
     incomingUserIds: ['u3'],
     competitionMemberIds: ['u1', 'u2', 'u3']
@@ -81,7 +81,7 @@ test('checkTeamCompetitionRules rejects a team that would exceed maxTeamSize', (
 
 test('checkTeamCompetitionRules counts duplicate ids once', () => {
   const result = checkTeamCompetitionRules({
-    competition: { maxTeamSize: 2 },
+    competition: { status: 'APPROVED', maxTeamSize: 2 },
     existingMemberIds: [],
     incomingUserIds: ['u1', 'u2', 'u2', 'u1'],
     competitionMemberIds: ['u1', 'u2']
@@ -112,4 +112,27 @@ test('checkCompetitionVisible matches the list filter for every status', () => {
 
 test('checkCompetitionVisible returns 404 for a missing competition', () => {
   assert.equal(checkCompetitionVisible(null, true).statusCode, 404);
+});
+
+test('checkTeamCompetitionRules refuses teams for competitions that are not APPROVED or ACTIVE', () => {
+  for (const status of ['DRAFT', 'PENDING', 'COMPLETED', 'ARCHIVED']) {
+    const result = checkTeamCompetitionRules({
+      competition: { status, maxTeamSize: 4 },
+      existingMemberIds: [],
+      incomingUserIds: ['u1'],
+      competitionMemberIds: ['u1']
+    });
+    assert.equal(result.ok, false, status);
+    assert.equal(result.statusCode, 400);
+    assert.match(result.error, /not open for teams/i);
+  }
+  for (const status of ['APPROVED', 'ACTIVE']) {
+    const result = checkTeamCompetitionRules({
+      competition: { status, maxTeamSize: 4 },
+      existingMemberIds: [],
+      incomingUserIds: ['u1'],
+      competitionMemberIds: ['u1']
+    });
+    assert.equal(result.ok, true, status);
+  }
 });
