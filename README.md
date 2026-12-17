@@ -21,7 +21,7 @@ This repository is a **working full-stack prototype on the way to a production-o
 * **Baseline matching**: cosine-similarity teammate suggestions (`GET /api/match/find`).
 * **Competitions**:
   * Admins create, edit and move competitions through a status lifecycle (`DRAFT → PENDING → APPROVED → ACTIVE → COMPLETED → ARCHIVED`).
-  * Normal users only see `APPROVED` / `ACTIVE` competitions in the list.
+  * Normal users only see `APPROVED` / `ACTIVE` competitions, both in the list and on `GET /api/competitions/:id` (any other status returns 404). Admins see every status.
   * Users join and leave competitions from the **Competitions** page (`/competitions`), via `POST` / `DELETE /api/competitions/:id/join`. Joining is idempotent and only allowed for `APPROVED` / `ACTIVE` competitions. Leaving is refused while you are on a team for that competition.
 * **Teams**: create teams, add/remove members, delete teams. A team linked to a competition (`competitionId`) only accepts members who joined that competition and can never exceed the competition's `maxTeamSize`.
 * **Realtime chat (Socket.io)**:
