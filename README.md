@@ -34,7 +34,7 @@ This repository is a **working full-stack prototype on the way to a production-o
 ### Run it locally (short version)
 
 1. Start PostgreSQL and fill in `backend/.env` (see [Quick Start](#quick-start--local-setup) below).
-2. `cd backend && npm install && npm run prisma:generate && npm run prisma:migrate && npm run seed && npm run dev`
+2. `cd backend && npm install && npm run prisma:generate && npm run prisma:push && npm run seed && npm run dev`
 3. In another terminal: `cd frontend && npm install && npm run dev`, then open `http://localhost:3000`.
 4. Log in with a seeded account (e.g. `alice@example.com` / `password123`).
 5. To see competitions, you need an admin and at least one `APPROVED` competition. The seed creates neither:
@@ -99,21 +99,22 @@ cp .env.example .env
 npm install
 ```
 
-Configure `backend/.env` with your database URL and JWT secret:
-```env
-PORT=5000
-CORS_ORIGIN="http://localhost:3000"
-DB_URL="postgresql://username:password@localhost:5432/teammatefinder?schema=public"
-DIRECT_URL="postgresql://username:password@localhost:5432/teammatefinder?schema=public"
-JWT_SECRET="your-super-secret-jwt-key"
-OPENAI_API_KEY="sk-your-openai-api-key"
-# Optional: OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL (see .env.example)
-```
+Edit `backend/.env` (variables come from `backend/.env.example`):
 
-Initialize database & seed mock data:
+| Variable | Required | Description |
+|---|---|---|
+| `DB_URL` | Yes | PostgreSQL connection string |
+| `DIRECT_URL` | Yes | Same as `DB_URL` for local setups (Prisma reads both) |
+| `JWT_SECRET` | Yes | Any long random string |
+| `PORT` | No | Backend port (default `5000`) |
+| `CORS_ORIGIN` | No | Frontend origin (default `http://localhost:3000`) |
+| `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | No | Leave empty to use the built-in AI fallbacks |
+| `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL` | No | OpenRouter endpoint and model |
+
+Create the database schema and seed data (the project uses `prisma db push`; there are no migration files):
 ```bash
 npm run prisma:generate
-npm run prisma:migrate
+npm run prisma:push
 npm run seed
 ```
 
@@ -200,7 +201,7 @@ competition-teammate-finder/
 npm run dev            # Start backend with nodemon
 npm start              # Start backend with node
 npm run prisma:generate # Generate Prisma client
-npm run prisma:migrate  # Run database migrations
+npm run prisma:push     # Create/update the database schema (prisma db push)
 npm run seed           # Seed sample users and teams
 npm test               # Run unit tests (node:test)
 ```
