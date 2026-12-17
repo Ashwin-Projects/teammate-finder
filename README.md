@@ -8,11 +8,56 @@ A full-stack competition team-formation platform designed to help hackathon and 
 
 ## Current Status
 
-This repository is currently an **initial full-stack prototype being cleaned and prepared for the production-oriented MVP**.
+This repository is a **working full-stack prototype on the way to a production-oriented MVP**. Phase 0 (cleanup) is complete; Phase 1 (competition core) is in progress.
 
-* **Phase 0 (Repository Audit & Cleanup)**: COMPLETED.
-* **Handoff & Project Context**: See [`CLAUDE.md`](CLAUDE.md) for full project state, technical debt, and execution rules.
-* **Product Specification**: See `Competition_Teammate_Finder_Revised_Master_Plan.pdf` for the product roadmap, data models, and safety requirements.
+### Demo video
+
+> 🎬 **Demo video:** _coming soon — link will be added here._ <!-- TODO: replace with demo video URL -->
+
+### What works today
+
+* **Accounts**: signup, login and current-user lookup with JWT + bcrypt.
+* **Profiles**: skills, interests, availability, experience level, optional AI-generated summary.
+* **Baseline matching**: cosine-similarity teammate suggestions (`GET /api/match/find`).
+* **Competitions**:
+  * Admins create, edit and move competitions through a status lifecycle (`DRAFT → PENDING → APPROVED → ACTIVE → COMPLETED → ARCHIVED`).
+  * Normal users only see `APPROVED` / `ACTIVE` competitions in the list.
+  * Users join and leave competitions from the **Competitions** page (`/competitions`), via `POST` / `DELETE /api/competitions/:id/join`. Joining is idempotent and only allowed for `APPROVED` / `ACTIVE` competitions. Leaving is refused while you are on a team for that competition.
+* **Teams**: create teams, add/remove members, delete teams. A team linked to a competition (`competitionId`) only accepts members who joined that competition and can never exceed the competition's `maxTeamSize`.
+* **Realtime chat (Socket.io)**:
+  * Sockets must authenticate with a JWT in the handshake.
+  * Only team members can join a team room or send to it. The sender is always taken from the authenticated socket, never from the client.
+  * Messages must be 1–2000 characters.
+  * Removed members (and everyone in a deleted team) are evicted from the room immediately.
+* **AI helpers**: team-role suggestions with a deterministic fallback when no API key is configured.
+
+### Run it locally (short version)
+
+1. Start PostgreSQL and fill in `backend/.env` (see [Quick Start](#quick-start--local-setup) below).
+2. `cd backend && npm install && npm run prisma:generate && npm run prisma:migrate && npm run seed && npm run dev`
+3. In another terminal: `cd frontend && npm install && npm run dev`, then open `http://localhost:3000`.
+4. Log in with a seeded account (e.g. `alice@example.com` / `password123`).
+5. To see competitions, you need an admin and at least one `APPROVED` competition. The seed creates neither:
+   * Set a user's `role` to `admin` (e.g. with `npx prisma studio`).
+   * As that user, `POST /api/competitions`, then `PATCH /api/competitions/:id/status` with `{"status": "APPROVED"}`.
+
+Run the tests with `cd backend && npm test` (Node's built-in `node:test`; no database needed).
+
+### Future work
+
+Everything not listed above is planned, not implemented. Planned work includes:
+* team requirements and invitations
+* the team-aware v2 matcher with explanations
+* recommendation feedback tracking
+* the moderation and safety layer
+* email verification and password reset
+* AI cost controls
+* the Redis socket adapter
+
+See:
+* [`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md): phase-by-phase checklist.
+* [`Competition_Teammate_Finder_Revised_Master_Plan.pdf`](Competition_Teammate_Finder_Revised_Master_Plan.pdf): full product specification.
+* [`CLAUDE.md`](CLAUDE.md): project state, technical debt and execution rules.
 
 ---
 
@@ -32,10 +77,10 @@ This repository is currently an **initial full-stack prototype being cleaned and
 ### Planned / Future Roadmap
 | Layer | Technology / Feature |
 |---|---|
-| Domain Models | Competition, CompetitionMember, TeamRequirement, TeamInvite, Recommendation, Moderation |
+| Domain Models | TeamRequirement, TeamInvite, Recommendation, Moderation (Competition & CompetitionMember already exist) |
 | Matching v2 | Team-aware cold-start matcher with role complementarity & score versioning |
 | Auth Hardening | Email verification tokens, password reset workflow, cookie-based sessions, rate limiting |
-| Realtime Scaling | Redis adapter (`@socket.io/redis-adapter`) & server-side socket room authorization |
+| Realtime Scaling | Redis adapter (`@socket.io/redis-adapter`) for multi-instance deployments |
 | Safety Layer | Report & block user workflow, moderation queue, invite rate limits |
 
 ---
@@ -62,6 +107,7 @@ DB_URL="postgresql://username:password@localhost:5432/teammatefinder?schema=publ
 DIRECT_URL="postgresql://username:password@localhost:5432/teammatefinder?schema=public"
 JWT_SECRET="your-super-secret-jwt-key"
 OPENAI_API_KEY="sk-your-openai-api-key"
+# Optional: OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL (see .env.example)
 ```
 
 Initialize database & seed mock data:
@@ -110,16 +156,18 @@ competition-teammate-finder/
 │   │   └── seed.js             # Seed database script
 │   ├── routes/
 │   │   ├── auth.js             # Signup, login, current user endpoints
-│   │   ├── competition.js      # Competition CRUD & status lifecycle management
+│   │   ├── competition.js      # Competition CRUD, status lifecycle, join/leave
 │   │   ├── profile.js          # Profile lookup, update, summary generation
 │   │   ├── match.js            # Baseline similarity matching
 │   │   ├── team.js             # Team CRUD & membership operations
 │   │   ├── chat.js             # Chat history REST endpoints
 │   │   ├── ai.js               # AI team suggestion generator
 │   │   └── suggestions.js      # Saved AI suggestions
+│   ├── tests/                  # node:test unit tests (matching, competition rules, socket auth)
 │   └── utils/
 │       ├── matching.js         # Cosine similarity vector matching logic
-│       └── openai.js           # OpenAI & OpenRouter integration
+│       ├── openai.js           # OpenAI & OpenRouter integration
+│       └── socketAuth.js       # Socket handshake auth, room membership & message validation helpers
 └── frontend/
     ├── package.json
     ├── vite.config.ts          # Vite configuration & proxy routes
@@ -137,6 +185,7 @@ competition-teammate-finder/
             ├── Login.tsx       # Sign in page
             ├── Signup.tsx      # Sign up page
             ├── Dashboard.tsx   # Teammate Finder matching list & profile inspector
+            ├── Competitions.tsx # Competition list with join/leave
             ├── Profile.tsx     # User profile page
             ├── Messages.tsx    # Realtime team collaboration channels & chat
             └── Settings.tsx   # Profile editing & AI Suggestion Hub
@@ -153,6 +202,7 @@ npm start              # Start backend with node
 npm run prisma:generate # Generate Prisma client
 npm run prisma:migrate  # Run database migrations
 npm run seed           # Seed sample users and teams
+npm test               # Run unit tests (node:test)
 ```
 
 ### Frontend Commands
