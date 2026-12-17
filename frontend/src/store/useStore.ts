@@ -24,7 +24,9 @@ interface State {
   messagesLoading: boolean
   aiLoading: boolean
   savedSuggestions: any[]
-  
+  competitions: Competition[]
+  competitionsLoading: boolean
+
   // Actions
   setToken: (token: string | null) => void
   setUser: (user: User | null) => void
@@ -65,6 +67,24 @@ interface State {
     generatedResponse: any
   }) => Promise<any>
   fetchSavedSuggestions: () => Promise<any>
+
+  fetchCompetitions: () => Promise<Competition[]>
+  joinCompetition: (competitionId: string) => Promise<void>
+  leaveCompetition: (competitionId: string) => Promise<void>
+}
+
+export interface Competition {
+  id: string
+  name: string
+  description: string | null
+  organizer: string | null
+  startDate: string | null
+  endDate: string | null
+  maxTeamSize: number
+  requiredSkills: string[]
+  status: "DRAFT" | "PENDING" | "APPROVED" | "ACTIVE" | "COMPLETED" | "ARCHIVED"
+  isJoined: boolean
+  _count?: { teams: number; members: number }
 }
 
 // Helper to make API calls with the JWT token
@@ -113,6 +133,8 @@ export const useStore = create<State>((set, get) => ({
   messagesLoading: false,
   aiLoading: false,
   savedSuggestions: [],
+  competitions: [],
+  competitionsLoading: false,
 
   setToken: (token) => {
     if (token) {
@@ -452,5 +474,35 @@ export const useStore = create<State>((set, get) => ({
     } catch (error) {
       throw error
     }
-  }
+  },
+
+  fetchCompetitions: async () => {
+    set({ competitionsLoading: true })
+    try {
+      const data = await apiCall("/api/competitions")
+      set({ competitions: data.competitions, competitionsLoading: false })
+      return data.competitions
+    } catch (error) {
+      set({ competitionsLoading: false })
+      throw error
+    }
+  },
+
+  joinCompetition: (competitionId) => setCompetitionMembership(set, competitionId, true),
+
+  leaveCompetition: (competitionId) => setCompetitionMembership(set, competitionId, false),
 }))
+
+// Join (POST) or leave (DELETE) a competition, then mirror the result in the store
+async function setCompetitionMembership(
+  set: (fn: (state: State) => Partial<State>) => void,
+  competitionId: string,
+  join: boolean
+) {
+  await apiCall(`/api/competitions/${competitionId}/join`, join ? "POST" : "DELETE")
+  set((state) => ({
+    competitions: state.competitions.map((c) =>
+      c.id === competitionId ? { ...c, isJoined: join } : c
+    ),
+  }))
+}

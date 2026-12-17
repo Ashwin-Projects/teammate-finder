@@ -9,6 +9,7 @@ import { Dashboard } from "./pages/Dashboard"
 import { Profile } from "./pages/Profile"
 import { Messages } from "./pages/Messages"
 import { Settings } from "./pages/Settings"
+import { Competitions } from "./pages/Competitions"
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { token, user, fetchCurrentUser, authLoading } = useStore()
@@ -82,6 +83,15 @@ export default function App() {
             }
           />
           
+          <Route
+            path="/competitions"
+            element={
+              <ProtectedRoute>
+                <Competitions />
+              </ProtectedRoute>
+            }
+          />
+
           <Route
             path="/settings"
             element={

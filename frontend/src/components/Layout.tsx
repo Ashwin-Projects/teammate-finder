@@ -15,6 +15,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const navItems = [
     { name: "Recommended", icon: "auto_awesome", path: "/dashboard" },
+    { name: "Competitions", icon: "emoji_events", path: "/competitions" },
     { name: "Profile", icon: "person", path: "/profile" },
     { name: "AI Suggestion Hub", icon: "psychology", path: "/settings?tab=ai" },
     { name: "Messages", icon: "forum", path: "/messages" },
