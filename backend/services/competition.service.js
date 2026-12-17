@@ -20,6 +20,53 @@ function isValidStatusTransition(currentStatus, newStatus) {
   return Boolean(allowed && allowed.includes(newStatus));
 }
 
+// Statuses in which normal users can see and join a competition
+const JOINABLE_STATUSES = ['APPROVED', 'ACTIVE'];
+
+function ruleError(statusCode, error) {
+  return { ok: false, statusCode, error };
+}
+
+/**
+ * Check whether a competition accepts new participants.
+ */
+function canJoinCompetition(competition) {
+  if (!competition) return ruleError(404, 'Competition not found');
+  if (!JOINABLE_STATUSES.includes(competition.status)) {
+    return ruleError(400, `Cannot join a competition with status ${competition.status}`);
+  }
+  return { ok: true };
+}
+
+/**
+ * Prisma `status` filter for listing: admins see any status, normal users only joinable ones.
+ */
+function resolveListStatusFilter(requestedStatus, isAdmin) {
+  if (isAdmin) return requestedStatus || undefined;
+  if (!requestedStatus) return { in: JOINABLE_STATUSES };
+  return JOINABLE_STATUSES.includes(requestedStatus) ? requestedStatus : { in: [] };
+}
+
+/**
+ * Enforce competition rules for a team: every member must have joined the
+ * competition, and the team cannot exceed competition.maxTeamSize.
+ */
+function checkTeamCompetitionRules({ competition, existingMemberIds, incomingUserIds, competitionMemberIds }) {
+  if (!competition) return { ok: true };
+
+  const joined = new Set(competitionMemberIds);
+  if (incomingUserIds.some((id) => !joined.has(id))) {
+    return ruleError(400, 'All team members must have joined the competition');
+  }
+
+  const teamSize = new Set([...existingMemberIds, ...incomingUserIds]).size;
+  if (teamSize > competition.maxTeamSize) {
+    return ruleError(400, `Team exceeds the maximum team size of ${competition.maxTeamSize} for this competition`);
+  }
+
+  return { ok: true };
+}
+
 /**
  * Validate input fields for creating or updating a competition
  */
@@ -218,6 +265,10 @@ async function updateCompetitionStatus(id, newStatus) {
 
 module.exports = {
   ALLOWED_STATUS_TRANSITIONS,
+  JOINABLE_STATUSES,
+  canJoinCompetition,
+  resolveListStatusFilter,
+  checkTeamCompetitionRules,
   isValidStatusTransition,
   validateCompetitionInput,
   createCompetition,
