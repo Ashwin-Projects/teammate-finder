@@ -39,12 +39,30 @@ function canJoinCompetition(competition) {
 }
 
 /**
- * Prisma `status` filter for listing: admins see any status, normal users only joinable ones.
+ * Visibility rule shared by list and detail: admins see any status, normal users only joinable ones.
+ */
+function isStatusVisible(status, isAdmin) {
+  return Boolean(isAdmin) || JOINABLE_STATUSES.includes(status);
+}
+
+/**
+ * Prisma `status` filter for listing, derived from isStatusVisible.
  */
 function resolveListStatusFilter(requestedStatus, isAdmin) {
   if (isAdmin) return requestedStatus || undefined;
   if (!requestedStatus) return { in: JOINABLE_STATUSES };
-  return JOINABLE_STATUSES.includes(requestedStatus) ? requestedStatus : { in: [] };
+  return isStatusVisible(requestedStatus, isAdmin) ? requestedStatus : { in: [] };
+}
+
+/**
+ * Detail visibility: a competition the caller may not see is reported as not found (404),
+ * so hidden competitions are indistinguishable from missing ones.
+ */
+function checkCompetitionVisible(competition, isAdmin) {
+  if (!competition || !isStatusVisible(competition.status, isAdmin)) {
+    return ruleError(404, 'Competition not found');
+  }
+  return { ok: true };
 }
 
 /**
@@ -267,9 +285,10 @@ async function assertTeamCompetitionRules({ competitionId, existingMemberIds, in
 }
 
 /**
- * Get single competition details
+ * Get single competition details. Non-admins get 404 for competitions that are not
+ * APPROVED/ACTIVE; pass isAdmin: true for admin callers.
  */
-async function getCompetitionById(id) {
+async function getCompetitionById(id, { isAdmin = false } = {}) {
   const competition = await prisma.competition.findUnique({
     where: { id },
     include: {
@@ -289,11 +308,8 @@ async function getCompetitionById(id) {
     }
   });
 
-  if (!competition) {
-    const err = new Error('Competition not found');
-    err.statusCode = 404;
-    throw err;
-  }
+  const check = checkCompetitionVisible(competition, isAdmin);
+  if (!check.ok) throwRuleError(check);
 
   return competition;
 }
@@ -302,7 +318,7 @@ async function getCompetitionById(id) {
  * Update competition details and/or status with lifecycle validation
  */
 async function updateCompetition(id, data) {
-  const existing = await getCompetitionById(id);
+  const existing = await getCompetitionById(id, { isAdmin: true });
 
   const validationErrors = validateCompetitionInput(data, true);
   if (validationErrors.length > 0) {
@@ -348,7 +364,9 @@ module.exports = {
   ALLOWED_STATUS_TRANSITIONS,
   JOINABLE_STATUSES,
   canJoinCompetition,
+  isStatusVisible,
   resolveListStatusFilter,
+  checkCompetitionVisible,
   checkTeamCompetitionRules,
   isValidStatusTransition,
   validateCompetitionInput,

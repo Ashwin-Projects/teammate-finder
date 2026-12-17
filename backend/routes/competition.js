@@ -28,7 +28,8 @@ router.get('/', authMiddleware, async (req, res) => {
 // Get competition by ID
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
-    const competition = await competitionService.getCompetitionById(req.params.id);
+    const isAdmin = await competitionService.isUserAdmin(req.userId);
+    const competition = await competitionService.getCompetitionById(req.params.id, { isAdmin });
     res.json({ competition });
   } catch (error) {
     console.error('Get competition error:', error);

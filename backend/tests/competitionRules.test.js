@@ -4,6 +4,7 @@ const {
   JOINABLE_STATUSES,
   canJoinCompetition,
   resolveListStatusFilter,
+  checkCompetitionVisible,
   checkTeamCompetitionRules
 } = require('../services/competition.service');
 
@@ -86,4 +87,29 @@ test('checkTeamCompetitionRules counts duplicate ids once', () => {
     competitionMemberIds: ['u1', 'u2']
   });
   assert.equal(result.ok, true);
+});
+
+test('checkCompetitionVisible hides a DRAFT competition from non-admins (404)', () => {
+  const result = checkCompetitionVisible({ status: 'DRAFT' }, false);
+  assert.equal(result.ok, false);
+  assert.equal(result.statusCode, 404);
+});
+
+test('checkCompetitionVisible shows an APPROVED competition to non-admins (200)', () => {
+  assert.equal(checkCompetitionVisible({ status: 'APPROVED' }, false).ok, true);
+});
+
+test('checkCompetitionVisible shows a DRAFT competition to admins (200)', () => {
+  assert.equal(checkCompetitionVisible({ status: 'DRAFT' }, true).ok, true);
+});
+
+test('checkCompetitionVisible matches the list filter for every status', () => {
+  for (const status of ['DRAFT', 'PENDING', 'APPROVED', 'ACTIVE', 'COMPLETED', 'ARCHIVED']) {
+    const listed = resolveListStatusFilter(status, false) === status;
+    assert.equal(checkCompetitionVisible({ status }, false).ok, listed, status);
+  }
+});
+
+test('checkCompetitionVisible returns 404 for a missing competition', () => {
+  assert.equal(checkCompetitionVisible(null, true).statusCode, 404);
 });
