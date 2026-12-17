@@ -33,7 +33,7 @@ This repository is a **working full-stack prototype on the way to a production-o
 
 ### Run it locally (short version)
 
-1. Start PostgreSQL and fill in `backend/.env` (see [Quick Start](#quick-start--local-setup) below).
+1. Start the database with `docker compose up -d --wait` (or use your own PostgreSQL), then `cp backend/.env.example backend/.env` (see [Quick Start](#quick-start--local-setup) below).
 2. `cd backend && npm install && npm run prisma:generate && npm run prisma:push && npm run seed && npm run dev`
 3. In another terminal: `cd frontend && npm install && npm run dev`, then open `http://localhost:3000`.
 4. Log in with a seeded demo account (see [Demo accounts](#demo-accounts)).
@@ -99,17 +99,27 @@ See:
 
 ### Prerequisites
 * Node.js (v18+)
-* PostgreSQL database (local installation, Neon, or Docker)
-* OpenAI / OpenRouter API Key (Optional for AI summaries)
+* Docker (easy path) **or** your own PostgreSQL 16 database
+* OpenAI / OpenRouter API Key (optional; built-in fallbacks are used without one)
 
-### 1. Backend Setup
+### 1. Database (easy path: Docker)
+From the repository root:
+```bash
+docker compose up -d --wait
+```
+This starts only a local PostgreSQL 16 (`docker-compose.yml`). Its credentials are local-dev values that already match `backend/.env.example`. Stop it with `docker compose down`; add `-v` to also delete the data.
+
+Using your own PostgreSQL instead? Put its URL in `DB_URL` and `DIRECT_URL` in step 2.
+
+### 2. Backend Setup
+From the repository root:
 ```bash
 cd backend
 cp .env.example .env
 npm install
 ```
 
-Edit `backend/.env` (variables come from `backend/.env.example`):
+With the Docker database, `backend/.env` works as copied. Otherwise edit it (variables come from `backend/.env.example`):
 
 | Variable | Required | Description |
 |---|---|---|
@@ -135,7 +145,7 @@ npm run dev
 ```
 Backend runs on `http://localhost:5000`.
 
-### 2. Frontend Setup
+### 3. Frontend Setup
 In a new terminal:
 ```bash
 cd frontend
@@ -153,6 +163,7 @@ competition-teammate-finder/
 ├── CLAUDE.md                    # Main AI context & handoff documentation
 ├── README.md                    # Project quick start & state
 ├── Competition_Teammate_Finder_Revised_Master_Plan.pdf # Master product spec
+├── docker-compose.yml           # Local PostgreSQL 16 for development only
 ├── backend/
 │   ├── .env.example
 │   ├── package.json
