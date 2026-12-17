@@ -13,6 +13,12 @@ const chatRoutes = require('./routes/chat');
 const aiRoutes = require('./routes/ai');
 const suggestionRoutes = require('./routes/suggestions');
 const competitionRoutes = require('./routes/competition');
+const {
+  authenticateSocketToken,
+  isTeamMember,
+  validateMessageContent,
+  buildMessageData
+} = require('./utils/socketAuth');
 
 const app = express();
 const server = http.createServer(app);
@@ -48,28 +54,55 @@ const io = new Server(server, {
   }
 });
 
+const findMembership = (teamId, userId) =>
+  prisma.teamMember.findUnique({ where: { teamId_userId: { teamId, userId } } });
+
+// Authenticate every socket in the handshake; reject if the JWT is missing or invalid
+io.use((socket, next) => {
+  try {
+    socket.data.userId = authenticateSocketToken(socket.handshake.auth?.token, process.env.JWT_SECRET);
+    next();
+  } catch (error) {
+    next(new Error('Unauthorized'));
+  }
+});
+
 // Socket.io connection handling
 io.on('connection', (socket) => {
-  console.log('User connected:', socket.id);
+  const userId = socket.data.userId;
+  console.log('User connected:', socket.id, userId);
 
-  // Join team room
-  socket.on('join_team', (teamId) => {
-    socket.join(teamId);
-    console.log(`User ${socket.id} joined team ${teamId}`);
+  // Join team room (members only)
+  socket.on('join_team', async (teamId) => {
+    try {
+      if (!(await isTeamMember(findMembership, teamId, userId))) {
+        socket.emit('error', { message: 'Not authorized to join this team' });
+        return;
+      }
+      socket.join(teamId);
+    } catch (error) {
+      console.error('Error joining team:', error);
+      socket.emit('error', { message: 'Failed to join team' });
+    }
   });
 
-  // Handle chat messages
+  // Handle chat messages; sender identity always comes from the authenticated socket
   socket.on('send_message', async (data) => {
     try {
-      const { teamId, senderId, content, senderName } = data;
-      
+      const teamId = data?.teamId;
+      const validation = validateMessageContent(data?.content);
+      if (!validation.ok) {
+        socket.emit('error', { message: validation.error });
+        return;
+      }
+      if (!(await isTeamMember(findMembership, teamId, userId))) {
+        socket.emit('error', { message: 'Not authorized to message this team' });
+        return;
+      }
+
       // Save message to database
       const message = await prisma.message.create({
-        data: {
-          teamId,
-          senderId,
-          content
-        },
+        data: buildMessageData({ teamId, content: validation.content }, userId),
         include: {
           sender: {
             select: {
@@ -84,6 +117,7 @@ io.on('connection', (socket) => {
       // Broadcast to team room
       io.to(teamId).emit('receive_message', {
         id: message.id,
+        teamId: message.teamId,
         content: message.content,
         senderId: message.senderId,
         senderName: message.sender.name,
@@ -95,9 +129,15 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Handle team updates
-  socket.on('team_update', (data) => {
-    io.to(data.teamId).emit('team_updated', data);
+  // Notify team members to refresh; members only, server-built payload (no client data relayed)
+  socket.on('team_update', async (data) => {
+    try {
+      const teamId = data?.teamId;
+      if (!(await isTeamMember(findMembership, teamId, userId))) return;
+      io.to(teamId).emit('team_updated', { teamId });
+    } catch (error) {
+      console.error('Error handling team update:', error);
+    }
   });
 
   socket.on('disconnect', () => {

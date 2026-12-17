@@ -344,14 +344,15 @@ export const useStore = create<State>((set, get) => ({
   },
 
   connectSocket: () => {
-    const { socket, user, teams } = get()
-    if (socket || !user) return
+    const { socket, user, teams, token } = get()
+    if (socket || !user || !token) return
 
-    // Since we proxy socket.io in vite.config.ts, we can connect to window.location.origin
-    // or just fallback to same host
+    // Since we proxy socket.io in vite.config.ts, we can connect to window.location.origin.
+    // The JWT is sent in the handshake; the server rejects unauthenticated sockets.
     const newSocket = io(window.location.origin, {
       transports: ["websocket"],
       autoConnect: true,
+      auth: { token },
     })
 
     newSocket.on("connect", () => {
@@ -366,15 +367,8 @@ export const useStore = create<State>((set, get) => ({
 
     newSocket.on("receive_message", (message: any) => {
       const { teamId } = message
-      
-      // We need to match model properties. In backend/server.js:
-      // io.to(teamId).emit('receive_message', {
-      //   id: message.id,
-      //   content: message.content,
-      //   senderId: message.senderId,
-      //   senderName: message.sender.name, // wait, senderName is sent as senderName. Let's make sure it translates to a Message structure:
-      // })
-      // Let's normalize it to fit message rendering.
+
+      // Normalize the server payload to the Message shape used for rendering
       const normalizedMsg = {
         id: message.id,
         content: message.content,
@@ -419,16 +413,11 @@ export const useStore = create<State>((set, get) => ({
   },
 
   sendMessage: (teamId, content) => {
-    const { socket, user } = get()
-    if (!socket || !user) return
+    const { socket } = get()
+    if (!socket) return
 
-    // Emit send_message
-    socket.emit("send_message", {
-      teamId,
-      senderId: user.id,
-      content,
-      senderName: user.name,
-    })
+    // The server derives the sender from the authenticated socket
+    socket.emit("send_message", { teamId, content })
   },
 
   generateTeamSuggestion: async (data) => {
