@@ -23,7 +23,9 @@ export const Profile: React.FC = () => {
     }
   }
 
-  if (profileLoading) {
+  // On a direct page load neither the user nor the profile has arrived yet: keep the spinner
+  // instead of falling through to the profile view with a null profile.
+  if (profileLoading || (!profile && !user)) {
     return (
       <div className="flex flex-col items-center justify-center h-full py-[100px] gap-sm">
         <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
