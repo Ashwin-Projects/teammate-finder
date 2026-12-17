@@ -54,6 +54,9 @@ const io = new Server(server, {
   }
 });
 
+// Expose io to routes so membership changes can revoke live room access
+app.set('io', io);
+
 const findMembership = (teamId, userId) =>
   prisma.teamMember.findUnique({ where: { teamId_userId: { teamId, userId } } });
 

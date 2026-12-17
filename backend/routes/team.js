@@ -2,6 +2,7 @@ const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const authMiddleware = require('../middleware/auth');
 const { generateTeamSummary } = require('../utils/openai');
+const { evictFromTeamRoom } = require('../utils/socketAuth');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -255,6 +256,10 @@ router.delete('/:teamId/members/:userId', authMiddleware, async (req, res) => {
       }
     });
 
+    await evictFromTeamRoom(req.app.get('io'), teamId, userId).catch((err) =>
+      console.error('Failed to evict removed member from team room:', err)
+    );
+
     res.json({ message: 'Member removed successfully' });
   } catch (error) {
     console.error('Remove member error:', error);
@@ -332,6 +337,10 @@ router.delete('/:teamId', authMiddleware, async (req, res) => {
     await prisma.team.delete({
       where: { id: teamId }
     });
+
+    await evictFromTeamRoom(req.app.get('io'), teamId).catch((err) =>
+      console.error('Failed to clear deleted team room:', err)
+    );
 
     res.json({ message: 'Team deleted successfully' });
   } catch (error) {

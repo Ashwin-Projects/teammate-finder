@@ -6,8 +6,25 @@ const {
   isTeamMember,
   validateMessageContent,
   buildMessageData,
+  evictFromTeamRoom,
   MAX_MESSAGE_LENGTH
 } = require('../utils/socketAuth');
+
+function fakeIo(sockets) {
+  const left = [];
+  const evictedRooms = [];
+  return {
+    left,
+    evictedRooms,
+    in(room) {
+      return {
+        fetchSockets: async () =>
+          sockets.map((s) => ({ ...s, leave: (r) => left.push([s.id, r]) })),
+        socketsLeave: (r) => evictedRooms.push([room, r])
+      };
+    }
+  };
+}
 
 const SECRET = 'test-secret';
 
@@ -83,4 +100,25 @@ test('buildMessageData ignores a spoofed senderId and senderName', () => {
     'user-1'
   );
   assert.deepEqual(data, { teamId: 'team-1', senderId: 'user-1', content: 'hello' });
+});
+
+test('evictFromTeamRoom removes only the removed user\'s sockets from the room', async () => {
+  const io = fakeIo([
+    { id: 's1', data: { userId: 'removed' } },
+    { id: 's2', data: { userId: 'stays' } },
+    { id: 's3', data: { userId: 'removed' } }
+  ]);
+  await evictFromTeamRoom(io, 'team-1', 'removed');
+  assert.deepEqual(io.left, [['s1', 'team-1'], ['s3', 'team-1']]);
+});
+
+test('evictFromTeamRoom empties the room when no user is given (team deleted)', async () => {
+  const io = fakeIo([{ id: 's1', data: { userId: 'u1' } }]);
+  await evictFromTeamRoom(io, 'team-1');
+  assert.deepEqual(io.evictedRooms, [['team-1', 'team-1']]);
+  assert.deepEqual(io.left, []);
+});
+
+test('evictFromTeamRoom is a no-op without an io instance', async () => {
+  await evictFromTeamRoom(undefined, 'team-1', 'u1');
 });

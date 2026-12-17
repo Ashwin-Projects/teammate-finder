@@ -61,8 +61,26 @@ function buildMessageData(payload, userId) {
   };
 }
 
+/**
+ * Revoke live room access after membership changes. With a userId, only that
+ * user's sockets leave the team room (member removed); without one, the whole
+ * room is emptied (team deleted).
+ */
+async function evictFromTeamRoom(io, teamId, userId) {
+  if (!io) return;
+  if (!userId) {
+    io.in(teamId).socketsLeave(teamId);
+    return;
+  }
+  const sockets = await io.in(teamId).fetchSockets();
+  for (const s of sockets) {
+    if (s.data?.userId === userId) s.leave(teamId);
+  }
+}
+
 module.exports = {
   MAX_MESSAGE_LENGTH,
+  evictFromTeamRoom,
   authenticateSocketToken,
   isTeamMember,
   validateMessageContent,
