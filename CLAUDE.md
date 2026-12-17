@@ -343,4 +343,4 @@ model SavedSuggestion {
 ## 18. NEXT REQUIRED STEP
 * **NEXT REQUIRED STEP**: **Record demo video** (then add its link to the README "Demo video" placeholder).
 * **Status**: Phase 1 — Competition Core: IN PROGRESS. Done: competition discovery page, join/leave, visibility filter, competition-aware team membership + `maxTeamSize`, plus socket handshake/room authorization (pulled forward from Phase 8). Remaining in Phase 1 after the demo: competition-aware onboarding, team role/skill requirements, UI to create competition-linked teams.
-* **Not verified live**: the join/leave/team-rule endpoints and socket auth were verified by unit tests and builds only, not against a running Postgres + browser session.
+* **Verified live (2026-12-17)**: signup/login/`/me`/profiles/matches, competition approve/join/leave/visibility, competition team rules (membership, `maxTeamSize`, open status) and socket auth/room/eviction were smoke-tested against a running PostgreSQL (disposable Docker container) plus a browser session on the Competitions page; that pass found and fixed the Prisma `select`+`include` 500s on `/api/auth/me` and the team routes.
