@@ -17,7 +17,8 @@ const {
   authenticateSocketToken,
   isTeamMember,
   validateMessageContent,
-  buildMessageData
+  buildMessageData,
+  userRoom
 } = require('./utils/socketAuth');
 
 const app = express();
@@ -74,6 +75,8 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   const userId = socket.data.userId;
   console.log('User connected:', socket.id, userId);
+  // Personal room lets membership changes evict all of this user's sockets at once
+  socket.join(userRoom(userId));
 
   // Join team room (members only)
   socket.on('join_team', async (teamId) => {

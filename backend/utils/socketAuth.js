@@ -62,25 +62,27 @@ function buildMessageData(payload, userId) {
 }
 
 /**
+ * Personal room every authenticated socket joins on connect, so a user's
+ * sockets can be addressed together (adapter-friendly, no fetchSockets).
+ */
+function userRoom(userId) {
+  return `user:${userId}`;
+}
+
+/**
  * Revoke live room access after membership changes. With a userId, only that
  * user's sockets leave the team room (member removed); without one, the whole
  * room is emptied (team deleted).
  */
 async function evictFromTeamRoom(io, teamId, userId) {
   if (!io) return;
-  if (!userId) {
-    io.in(teamId).socketsLeave(teamId);
-    return;
-  }
-  const sockets = await io.in(teamId).fetchSockets();
-  for (const s of sockets) {
-    if (s.data?.userId === userId) s.leave(teamId);
-  }
+  io.in(userId ? userRoom(userId) : teamId).socketsLeave(teamId);
 }
 
 module.exports = {
   MAX_MESSAGE_LENGTH,
   evictFromTeamRoom,
+  userRoom,
   authenticateSocketToken,
   isTeamMember,
   validateMessageContent,
