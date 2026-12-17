@@ -13,6 +13,15 @@ const CURRENT_USER_SELECT = {
   profile: true
 };
 
+// GET /api/team/:teamId and POST /api/team: each member's public identity and profile
+const TEAM_MEMBER_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  profile: true
+};
+
 module.exports = {
-  CURRENT_USER_SELECT
+  CURRENT_USER_SELECT,
+  TEAM_MEMBER_USER_SELECT
 };

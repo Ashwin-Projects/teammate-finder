@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { PrismaClient, Prisma } = require('@prisma/client');
-const { CURRENT_USER_SELECT } = require('../utils/querySelects');
+const { CURRENT_USER_SELECT, TEAM_MEMBER_USER_SELECT } = require('../utils/querySelects');
 
 // Prisma validates query arguments before connecting, so an unreachable
 // database still lets us tell invalid shapes (PrismaClientValidationError)
@@ -32,4 +32,16 @@ test('CURRENT_USER_SELECT (GET /api/auth/me) is a valid Prisma query shape', asy
   );
   assert.equal(error, null, error?.message);
   assert.equal(CURRENT_USER_SELECT.passwordHash, undefined, 'must never select passwordHash');
+});
+
+test('TEAM_MEMBER_USER_SELECT (GET/POST /api/team) is a valid Prisma query shape', async () => {
+  const error = await validationError(() =>
+    prisma.team.findUnique({
+      where: { id: 'x' },
+      include: { members: { include: { user: { select: TEAM_MEMBER_USER_SELECT } } } }
+    })
+  );
+  assert.equal(error, null, error?.message);
+  assert.equal(TEAM_MEMBER_USER_SELECT.profile, true, 'team views show member profiles');
+  assert.equal(TEAM_MEMBER_USER_SELECT.passwordHash, undefined, 'must never select passwordHash');
 });

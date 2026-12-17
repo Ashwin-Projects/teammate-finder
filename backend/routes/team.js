@@ -3,6 +3,7 @@ const { PrismaClient } = require('@prisma/client');
 const authMiddleware = require('../middleware/auth');
 const { generateTeamSummary } = require('../utils/openai');
 const { evictFromTeamRoom } = require('../utils/socketAuth');
+const { TEAM_MEMBER_USER_SELECT } = require('../utils/querySelects');
 const { assertTeamCompetitionRules } = require('../services/competition.service');
 
 const router = express.Router();
@@ -60,14 +61,7 @@ router.get('/:teamId', authMiddleware, async (req, res) => {
         members: {
           include: {
             user: {
-              select: {
-                id: true,
-                name: true,
-                email: true
-              },
-              include: {
-                profile: true
-              }
+              select: TEAM_MEMBER_USER_SELECT
             }
           }
         }
@@ -135,14 +129,7 @@ router.post('/', authMiddleware, async (req, res) => {
         members: {
           include: {
             user: {
-              select: {
-                id: true,
-                name: true,
-                email: true
-              },
-              include: {
-                profile: true
-              }
+              select: TEAM_MEMBER_USER_SELECT
             }
           }
         }
