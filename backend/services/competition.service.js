@@ -66,6 +66,14 @@ function checkCompetitionVisible(competition, isAdmin) {
 }
 
 /**
+ * Fields of the competition's creator shown on the detail endpoint; the
+ * creator's email is only shown to admins.
+ */
+function competitionCreatorSelect(isAdmin) {
+  return isAdmin ? { id: true, name: true, email: true } : { id: true, name: true };
+}
+
+/**
  * Enforce competition rules for a team: the competition must be APPROVED or ACTIVE,
  * every member must have joined it, and the team cannot exceed competition.maxTeamSize.
  */
@@ -297,13 +305,7 @@ async function getCompetitionById(id, { isAdmin = false } = {}) {
   const competition = await prisma.competition.findUnique({
     where: { id },
     include: {
-      createdByUser: {
-        select: {
-          id: true,
-          name: true,
-          email: true
-        }
-      },
+      createdByUser: { select: competitionCreatorSelect(isAdmin) },
       _count: {
         select: {
           teams: true,
@@ -372,6 +374,7 @@ module.exports = {
   isStatusVisible,
   resolveListStatusFilter,
   checkCompetitionVisible,
+  competitionCreatorSelect,
   checkTeamCompetitionRules,
   isValidStatusTransition,
   validateCompetitionInput,

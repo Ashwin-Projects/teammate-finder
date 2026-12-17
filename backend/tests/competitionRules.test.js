@@ -5,6 +5,7 @@ const {
   canJoinCompetition,
   resolveListStatusFilter,
   checkCompetitionVisible,
+  competitionCreatorSelect,
   checkTeamCompetitionRules
 } = require('../services/competition.service');
 
@@ -135,4 +136,9 @@ test('checkTeamCompetitionRules refuses teams for competitions that are not APPR
     });
     assert.equal(result.ok, true, status);
   }
+});
+
+test('competitionCreatorSelect hides the creator email from non-admins', () => {
+  assert.deepEqual(competitionCreatorSelect(false), { id: true, name: true });
+  assert.deepEqual(competitionCreatorSelect(true), { id: true, name: true, email: true });
 });
