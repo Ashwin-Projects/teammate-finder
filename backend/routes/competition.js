@@ -9,7 +9,15 @@ const router = express.Router();
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const { status, search, limit, offset } = req.query;
-    const result = await competitionService.listCompetitions({ status, search, limit, offset });
+    const isAdmin = await competitionService.isUserAdmin(req.userId);
+    const result = await competitionService.listCompetitions({
+      status,
+      search,
+      limit,
+      offset,
+      isAdmin,
+      userId: req.userId
+    });
     res.json(result);
   } catch (error) {
     console.error('List competitions error:', error);
@@ -25,6 +33,28 @@ router.get('/:id', authMiddleware, async (req, res) => {
   } catch (error) {
     console.error('Get competition error:', error);
     res.status(error.statusCode || 500).json({ error: error.message || 'Failed to fetch competition' });
+  }
+});
+
+// Join a competition (APPROVED or ACTIVE only; idempotent)
+router.post('/:id/join', authMiddleware, async (req, res) => {
+  try {
+    const membership = await competitionService.joinCompetition(req.params.id, req.userId);
+    res.json({ message: 'Joined competition', membership });
+  } catch (error) {
+    console.error('Join competition error:', error);
+    res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'Failed to join competition' });
+  }
+});
+
+// Leave a competition (idempotent)
+router.delete('/:id/join', authMiddleware, async (req, res) => {
+  try {
+    await competitionService.leaveCompetition(req.params.id, req.userId);
+    res.json({ message: 'Left competition' });
+  } catch (error) {
+    console.error('Leave competition error:', error);
+    res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'Failed to leave competition' });
   }
 });
 

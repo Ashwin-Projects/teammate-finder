@@ -149,11 +149,12 @@ async function createCompetition(data, creatorUserId) {
  * List competitions with optional status and search filter
  */
 async function listCompetitions(filters = {}) {
-  const { status, search, limit = 20, offset = 0 } = filters;
+  const { status, search, limit = 20, offset = 0, isAdmin = false, userId } = filters;
   const where = {};
 
-  if (status) {
-    where.status = status;
+  const statusFilter = resolveListStatusFilter(status, isAdmin);
+  if (statusFilter !== undefined) {
+    where.status = statusFilter;
   }
 
   if (search) {
@@ -176,13 +177,84 @@ async function listCompetitions(filters = {}) {
             teams: true,
             members: true
           }
-        }
+        },
+        // Only the caller's own membership row, to derive isJoined
+        members: userId ? { where: { userId }, select: { id: true } } : false
       }
     }),
     prisma.competition.count({ where })
   ]);
 
-  return { competitions, total };
+  return {
+    competitions: competitions.map(({ members, ...competition }) => ({
+      ...competition,
+      isJoined: Boolean(members && members.length)
+    })),
+    total
+  };
+}
+
+/**
+ * Whether the user has the admin role.
+ */
+async function isUserAdmin(userId) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return user?.role === 'admin';
+}
+
+function throwRuleError(result) {
+  const err = new Error(result.error);
+  err.statusCode = result.statusCode;
+  throw err;
+}
+
+/**
+ * Join a competition. Idempotent: joining twice returns the existing membership.
+ */
+async function joinCompetition(competitionId, userId) {
+  const competition = await prisma.competition.findUnique({ where: { id: competitionId } });
+  const check = canJoinCompetition(competition);
+  if (!check.ok) throwRuleError(check);
+
+  return prisma.competitionMember.upsert({
+    where: { competitionId_userId: { competitionId, userId } },
+    update: {},
+    create: { competitionId, userId }
+  });
+}
+
+/**
+ * Leave a competition. Idempotent. Refused while the user is on a team for this
+ * competition, so team membership never outlives competition membership.
+ */
+async function leaveCompetition(competitionId, userId) {
+  const teamMemberships = await prisma.teamMember.count({
+    where: { userId, team: { competitionId } }
+  });
+  if (teamMemberships > 0) {
+    throwRuleError({ statusCode: 409, error: 'Leave your team for this competition before leaving the competition' });
+  }
+
+  await prisma.competitionMember.deleteMany({ where: { competitionId, userId } });
+}
+
+/**
+ * Load a team's competition context (competition + joined user ids) for rule checks.
+ * Returns null competition when no competitionId is given.
+ */
+async function getTeamCompetitionContext(competitionId) {
+  if (!competitionId) return { competition: null, competitionMemberIds: [] };
+
+  const competition = await prisma.competition.findUnique({
+    where: { id: competitionId },
+    include: { members: { select: { userId: true } } }
+  });
+  if (!competition) throwRuleError({ statusCode: 404, error: 'Competition not found' });
+
+  return {
+    competition,
+    competitionMemberIds: competition.members.map((m) => m.userId)
+  };
 }
 
 /**
@@ -273,6 +345,10 @@ module.exports = {
   validateCompetitionInput,
   createCompetition,
   listCompetitions,
+  isUserAdmin,
+  joinCompetition,
+  leaveCompetition,
+  getTeamCompetitionContext,
   getCompetitionById,
   updateCompetition,
   updateCompetitionStatus
