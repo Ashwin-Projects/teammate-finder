@@ -40,7 +40,7 @@ This repository is a **working full-stack prototype on the way to a production-o
 
 #### Demo accounts
 
-`npm run seed` creates a demo-ready database and prints these logins. It is idempotent: re-running it restores the seeded users and competitions. `npm run db:reset` wipes the database and re-seeds it.
+`npm run seed` creates a demo-ready database and prints these logins. It is safe to re-run: it restores the seeded accounts (name, role, password, profile) and the competitions' details and statuses, but it does not remove teams, memberships or messages created since. For a clean demo state use `npm run db:reset`, which wipes the database and re-seeds it. The seed only runs against a local database (`localhost`/`127.0.0.1`) unless you set `ALLOW_DEMO_SEED=1`.
 
 | Role | Email | Password |
 |---|---|---|
