@@ -36,10 +36,20 @@ This repository is a **working full-stack prototype on the way to a production-o
 1. Start PostgreSQL and fill in `backend/.env` (see [Quick Start](#quick-start--local-setup) below).
 2. `cd backend && npm install && npm run prisma:generate && npm run prisma:push && npm run seed && npm run dev`
 3. In another terminal: `cd frontend && npm install && npm run dev`, then open `http://localhost:3000`.
-4. Log in with a seeded account (e.g. `alice@example.com` / `password123`).
-5. To see competitions, you need an admin and at least one `APPROVED` competition. The seed creates neither:
-   * Set a user's `role` to `admin` (e.g. with `npx prisma studio`).
-   * As that user, `POST /api/competitions`, then `PATCH /api/competitions/:id/status` with `{"status": "APPROVED"}`.
+4. Log in with a seeded demo account (see [Demo accounts](#demo-accounts)).
+
+#### Demo accounts
+
+`npm run seed` creates a demo-ready database and prints these logins. It is idempotent: re-running it restores the seeded users and competitions. `npm run db:reset` wipes the database and re-seeds it.
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@example.com` | `password123` |
+| User | `alice@example.com`, `bob@example.com`, `carol@example.com`, `david@example.com` | `password123` |
+
+> ⚠️ These passwords are **demo-only** fake values for a local database. Never use them anywhere else.
+
+The seed also creates 3 competitions: *Smart Campus Hackathon 2027* (`ACTIVE`), *AI for Good Challenge* (`APPROVED`) and *Green Tech Pair Ideathon* (`DRAFT`, teams of up to 2, hidden from users until the admin approves it). It creates no teams.
 
 Run the tests with `cd backend && npm test` (Node's built-in `node:test`; no database needed).
 
@@ -202,7 +212,8 @@ npm run dev            # Start backend with nodemon
 npm start              # Start backend with node
 npm run prisma:generate # Generate Prisma client
 npm run prisma:push     # Create/update the database schema (prisma db push)
-npm run seed           # Seed sample users and teams
+npm run seed           # Seed demo users and competitions (idempotent)
+npm run db:reset       # Wipe the database and re-seed it
 npm test               # Run unit tests (node:test)
 ```
 
