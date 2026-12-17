@@ -3,10 +3,7 @@ const { PrismaClient } = require('@prisma/client');
 const authMiddleware = require('../middleware/auth');
 const { generateTeamSummary } = require('../utils/openai');
 const { evictFromTeamRoom } = require('../utils/socketAuth');
-const {
-  checkTeamCompetitionRules,
-  getTeamCompetitionContext
-} = require('../services/competition.service');
+const { assertTeamCompetitionRules } = require('../services/competition.service');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -109,16 +106,11 @@ router.post('/', authMiddleware, async (req, res) => {
     const otherMemberIds = [...new Set(memberIds)].filter((id) => id !== req.userId);
 
     // Competition teams: everyone must have joined the competition and the team must fit maxTeamSize
-    const { competition, competitionMemberIds } = await getTeamCompetitionContext(competitionId);
-    const rules = checkTeamCompetitionRules({
-      competition,
+    const competition = await assertTeamCompetitionRules({
+      competitionId,
       existingMemberIds: [],
-      incomingUserIds: [req.userId, ...otherMemberIds],
-      competitionMemberIds
+      incomingUserIds: [req.userId, ...otherMemberIds]
     });
-    if (!rules.ok) {
-      return res.status(rules.statusCode).json({ error: rules.error });
-    }
 
     // Create team with creator as admin
     const team = await prisma.team.create({
@@ -192,49 +184,27 @@ router.post('/:teamId/members', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'User ID is required' });
     }
 
-    // Check if requester is admin
-    const membership = await prisma.teamMember.findUnique({
-      where: {
-        teamId_userId: {
-          teamId,
-          userId: req.userId
-        }
-      }
+    // One lookup serves the admin check, the duplicate check and the competition rules
+    const team = await prisma.team.findUnique({
+      where: { id: teamId },
+      select: { competitionId: true, members: { select: { userId: true, role: true } } }
     });
 
+    const membership = team?.members.find((m) => m.userId === req.userId);
     if (!membership || membership.role !== 'admin') {
       return res.status(403).json({ error: 'Only team admins can add members' });
     }
 
-    // Check if user already a member
-    const existingMember = await prisma.teamMember.findUnique({
-      where: {
-        teamId_userId: {
-          teamId,
-          userId
-        }
-      }
-    });
-
-    if (existingMember) {
+    if (team.members.some((m) => m.userId === userId)) {
       return res.status(400).json({ error: 'User is already a team member' });
     }
 
     // Competition teams: new member must have joined the competition and the team must fit maxTeamSize
-    const team = await prisma.team.findUnique({
-      where: { id: teamId },
-      select: { competitionId: true, members: { select: { userId: true } } }
-    });
-    const { competition, competitionMemberIds } = await getTeamCompetitionContext(team.competitionId);
-    const rules = checkTeamCompetitionRules({
-      competition,
+    await assertTeamCompetitionRules({
+      competitionId: team.competitionId,
       existingMemberIds: team.members.map((m) => m.userId),
-      incomingUserIds: [userId],
-      competitionMemberIds
+      incomingUserIds: [userId]
     });
-    if (!rules.ok) {
-      return res.status(rules.statusCode).json({ error: rules.error });
-    }
 
     // Add member
     const newMember = await prisma.teamMember.create({
@@ -260,6 +230,9 @@ router.post('/:teamId/members', authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('Add member error:', error);
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
     res.status(500).json({ error: 'Failed to add member' });
   }
 });

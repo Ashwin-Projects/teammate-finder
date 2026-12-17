@@ -179,7 +179,7 @@ async function listCompetitions(filters = {}) {
           }
         },
         // Only the caller's own membership row, to derive isJoined
-        members: userId ? { where: { userId }, select: { id: true } } : false
+        members: { where: { userId }, select: { id: true } }
       }
     }),
     prisma.competition.count({ where })
@@ -188,7 +188,7 @@ async function listCompetitions(filters = {}) {
   return {
     competitions: competitions.map(({ members, ...competition }) => ({
       ...competition,
-      isJoined: Boolean(members && members.length)
+      isJoined: members.length > 0
     })),
     total
   };
@@ -239,22 +239,31 @@ async function leaveCompetition(competitionId, userId) {
 }
 
 /**
- * Load a team's competition context (competition + joined user ids) for rule checks.
- * Returns null competition when no competitionId is given.
+ * Load the competition (if any) and throw a statusCode error when the team change
+ * breaks its rules. Only the incoming users' membership rows are fetched.
+ * Returns the competition, or null when competitionId is empty.
  */
-async function getTeamCompetitionContext(competitionId) {
-  if (!competitionId) return { competition: null, competitionMemberIds: [] };
+async function assertTeamCompetitionRules({ competitionId, existingMemberIds, incomingUserIds }) {
+  if (!competitionId) return null;
 
-  const competition = await prisma.competition.findUnique({
-    where: { id: competitionId },
-    include: { members: { select: { userId: true } } }
-  });
+  const [competition, joinedRows] = await Promise.all([
+    prisma.competition.findUnique({ where: { id: competitionId } }),
+    prisma.competitionMember.findMany({
+      where: { competitionId, userId: { in: incomingUserIds } },
+      select: { userId: true }
+    })
+  ]);
   if (!competition) throwRuleError({ statusCode: 404, error: 'Competition not found' });
 
-  return {
+  const check = checkTeamCompetitionRules({
     competition,
-    competitionMemberIds: competition.members.map((m) => m.userId)
-  };
+    existingMemberIds,
+    incomingUserIds,
+    competitionMemberIds: joinedRows.map((row) => row.userId)
+  });
+  if (!check.ok) throwRuleError(check);
+
+  return competition;
 }
 
 /**
@@ -348,7 +357,7 @@ module.exports = {
   isUserAdmin,
   joinCompetition,
   leaveCompetition,
-  getTeamCompetitionContext,
+  assertTeamCompetitionRules,
   getCompetitionById,
   updateCompetition,
   updateCompetitionStatus
