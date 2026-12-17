@@ -8,6 +8,7 @@ const {
   buildMessageData,
   evictFromTeamRoom,
   userRoom,
+  joinTeamRoom,
   MAX_MESSAGE_LENGTH
 } = require('../utils/socketAuth');
 
@@ -113,4 +114,28 @@ test('evictFromTeamRoom empties the room when no user is given (team deleted)', 
 
 test('evictFromTeamRoom is a no-op without an io instance', async () => {
   await evictFromTeamRoom(undefined, 'team-1', 'u1');
+});
+
+function fakeSocket() {
+  const rooms = new Set();
+  return { rooms, join: (r) => rooms.add(r), leave: (r) => rooms.delete(r) };
+}
+
+test('joinTeamRoom joins a member and refuses a non-member', async () => {
+  const member = fakeSocket();
+  assert.equal(await joinTeamRoom(member, async () => ({ id: 'm' }), 't1', 'u1'), true);
+  assert.ok(member.rooms.has('t1'));
+
+  const outsider = fakeSocket();
+  assert.equal(await joinTeamRoom(outsider, async () => null, 't1', 'u2'), false);
+  assert.ok(!outsider.rooms.has('t1'));
+});
+
+test('joinTeamRoom leaves again if the member was removed while joining', async () => {
+  // First lookup sees the row; the member is removed (and evicted) before socket.join runs.
+  const answers = [{ id: 'm' }, null];
+  const socket = fakeSocket();
+  const joined = await joinTeamRoom(socket, async () => answers.shift(), 't1', 'u1');
+  assert.equal(joined, false);
+  assert.ok(!socket.rooms.has('t1'), 'removed member must not stay in the room');
 });

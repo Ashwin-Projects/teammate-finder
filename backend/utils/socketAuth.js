@@ -33,6 +33,22 @@ async function isTeamMember(findMembership, teamId, userId) {
 }
 
 /**
+ * Join a team room only if the user is a member. Membership is checked again
+ * after joining: if the user was removed (and evicted) while the first lookup
+ * was in flight, the socket leaves again instead of staying in the room.
+ * Returns whether the socket ended up in the room.
+ */
+async function joinTeamRoom(socket, findMembership, teamId, userId) {
+  if (!(await isTeamMember(findMembership, teamId, userId))) return false;
+  socket.join(teamId);
+  if (!(await isTeamMember(findMembership, teamId, userId))) {
+    socket.leave(teamId);
+    return false;
+  }
+  return true;
+}
+
+/**
  * Validate chat message content: non-empty string, at most MAX_MESSAGE_LENGTH chars after trimming.
  */
 function validateMessageContent(content) {
@@ -85,6 +101,7 @@ module.exports = {
   userRoom,
   authenticateSocketToken,
   isTeamMember,
+  joinTeamRoom,
   validateMessageContent,
   buildMessageData
 };

@@ -16,6 +16,7 @@ const competitionRoutes = require('./routes/competition');
 const {
   authenticateSocketToken,
   isTeamMember,
+  joinTeamRoom,
   validateMessageContent,
   buildMessageData,
   userRoom
@@ -81,11 +82,9 @@ io.on('connection', (socket) => {
   // Join team room (members only)
   socket.on('join_team', async (teamId) => {
     try {
-      if (!(await isTeamMember(findMembership, teamId, userId))) {
+      if (!(await joinTeamRoom(socket, findMembership, teamId, userId))) {
         socket.emit('error', { message: 'Not authorized to join this team' });
-        return;
       }
-      socket.join(teamId);
     } catch (error) {
       console.error('Error joining team:', error);
       socket.emit('error', { message: 'Failed to join team' });
