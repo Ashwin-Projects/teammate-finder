@@ -27,6 +27,21 @@ async function seedDemo(prisma, hashPassword) {
   }
 }
 
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
+
+/**
+ * The demo seed creates an admin with a public demo password, so it only runs
+ * against a local database unless ALLOW_DEMO_SEED=1 is set explicitly.
+ */
+function isDemoSeedAllowed(env) {
+  if (env.ALLOW_DEMO_SEED === '1') return true;
+  try {
+    return LOCAL_HOSTS.includes(new URL(env.DB_URL).hostname);
+  } catch {
+    return false;
+  }
+}
+
 function printCredentials() {
   console.log('\nDemo accounts (DEMO-ONLY password, local use only):');
   for (const { email, role } of DEMO_USERS) {
@@ -39,6 +54,13 @@ function printCredentials() {
 }
 
 async function main() {
+  require('dotenv').config();
+  if (!isDemoSeedAllowed(process.env)) {
+    throw new Error(
+      'Refusing to seed: DB_URL is not a local database. The demo seed creates an admin with a ' +
+        'public demo password. Set ALLOW_DEMO_SEED=1 to seed this database anyway.'
+    );
+  }
   const { PrismaClient } = require('@prisma/client');
   const bcrypt = require('bcryptjs');
   const prisma = new PrismaClient();
@@ -59,4 +81,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { seedDemo };
+module.exports = { seedDemo, isDemoSeedAllowed };

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { DEMO_PASSWORD, DEMO_USERS, DEMO_COMPETITIONS } = require('../prisma/demoData');
-const { seedDemo } = require('../prisma/seed');
+const { seedDemo, isDemoSeedAllowed } = require('../prisma/seed');
 const { isValidStatusTransition, JOINABLE_STATUSES } = require('../services/competition.service');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -63,4 +63,16 @@ test('seedDemo only upserts by unique key, so re-running gives the same result',
     assert.deepEqual(Object.keys(call.args.where), ['id']);
     assert.equal(call.args.update.status, call.args.create.status, 're-run restores seeded status');
   }
+});
+
+test('isDemoSeedAllowed only allows local databases unless explicitly overridden', () => {
+  const url = (host) => `postgresql://u:p@${host}:5432/teammatefinder?schema=public`;
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+    assert.equal(isDemoSeedAllowed({ DB_URL: url(host) }), true, host);
+  }
+  assert.equal(isDemoSeedAllowed({ DB_URL: url('db.example-cloud.com') }), false);
+  assert.equal(isDemoSeedAllowed({ DB_URL: url('10.0.0.5') }), false);
+  assert.equal(isDemoSeedAllowed({}), false, 'missing DB_URL is refused');
+  assert.equal(isDemoSeedAllowed({ DB_URL: 'not a url' }), false);
+  assert.equal(isDemoSeedAllowed({ DB_URL: url('db.example-cloud.com'), ALLOW_DEMO_SEED: '1' }), true);
 });
